@@ -172,3 +172,9 @@ Seeds 2 and 3 of the v2 recipe, each also saving an EMA copy (`--ema 0.99`).
 EMA is null at this learning rate. The cosine schedule already ends near zero, so the averaged weights are almost the final weights: same dev loss, and the same answer as their own final model on 94/94 (A) and 87/82 (B) questions. One v2 run lands within about ±10 points of the recipe mean, so a single run cannot separate two recipes closer than ~20 points. v3's 64/55 sits inside v2's seed range on both sets.
 
 Next: average the four v2 seeds into one adapter (`soup.py`, exact: the average of k rank-16 LoRAs is one rank-16k LoRA). If the averaged model scores at or above the seed mean, the shipped model can be a soup of several seeds instead of one lucky run.
+
+## Four-seed soup (2026-11-28)
+
+`soup.py` averaged the four v2 seeds into one exact rank-64 adapter. Set A 59, set B 66 (seed mean 63.5 / 63.8). It lands at the seed average, not above it, so averaging seeds gives a typical model, not a better one. The seeds collectively get 89 (A) and 94 (B) questions right at least once, so what each run misses is mostly a different set of questions, not a shared blind spot.
+
+Next: twice the data (`make_data_v2.py --per-pair 4`, 2,398 training conversations vs 1,194; same families, tickers and dev set; more question, grid and code variation), seeds 0 and 1.
