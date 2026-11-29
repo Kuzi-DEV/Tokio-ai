@@ -254,6 +254,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=20261120)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--out", default=str(HERE / "data" / "v2"))
     args = ap.parse_args()
     todo = tasks(args.per_pair, args.seed)
     if args.limit:
@@ -261,7 +262,7 @@ def main():
         todo = todo[: args.limit]
     for sym in set(T1.TRAIN_SYMBOLS) | set(T1.DEV_SYMBOLS):
         common.chart_payload(sym)
-    outdir = HERE / "data" / "v2"
+    outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
     files = {s: (outdir / f"{s}.jsonl").open("w", encoding="utf-8") for s in ("train", "dev")}
     stats, rejected = {}, {}
