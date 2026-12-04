@@ -14,8 +14,8 @@ Thanks for looking at this. A few things that'll make a PR easy to merge:
   pattern (network-dependent fetch functions are the one thing that's fine
   to leave untested in CI; verify those live instead).
 - **Don't add a dependency to save a few lines of stdlib code.** This
-  project is deliberately light on dependencies (`openai` is the only
-  required one). If you're tempted to reach for a library, check whether
+  project is deliberately light on dependencies (the core needs only
+  `numpy`; the agent, MCP server and plots are optional extras). If you're tempted to reach for a library, check whether
   `urllib`/`statistics`/`concurrent.futures` already covers it.
 
 ## Running things locally
