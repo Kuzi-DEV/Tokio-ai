@@ -219,3 +219,37 @@ def test_lookahead_in_a_sparse_signal_is_caught():
     for k in (3, 4, 5):
         with pytest.raises(LookaheadError):
             Lab(_bars(2000), holdout=0.25, vs="market").run(sparse, k=k)
+
+
+def never(d, k):
+    return d.close * 0.0  # a rule that never takes a position
+
+
+def test_a_variant_that_never_trades_is_not_counted():
+    lab = Lab(_bars(), holdout=0.2)
+    dead = lab.run(never, k=1)
+    assert dead.trades == 0 and lab.counted == []
+    assert lab.check().verdict == "NOT REPORTABLE"
+    assert "1 variant(s) tried, none of which ever traded" in str(lab.check())
+    lab.sweep(sma_cross, fast=[5, 10], slow=[50])
+    assert len(lab.runs) == 3 and len(lab.counted) == 2
+    res = lab.check()
+    assert res.trials == 2 and len(res.strategies) == 2
+    assert "2 variant(s) counted" in str(res)
+    assert "1 variant(s) never traded" in str(res)
+    assert lab.best() in lab.counted
+
+
+def test_fixing_a_rule_that_never_fired_costs_no_trial():
+    lab = Lab(_bars(2000), holdout=0.25)
+    lab.run(never, k=1)
+    fixed = lab.run(sma_cross, fast=10, slow=50)
+    assert lab.check().trials == 1
+    assert lab.best() is fixed  # one live variant: no label to match
+    assert lab.final_test(lab.best()).segment == "holdout"
+
+
+def test_a_constant_long_position_still_counts():
+    lab = Lab(_bars(), holdout=0.2)
+    run = lab.run(lambda d: d.close * 0 + 1.0)
+    assert run.trades == 1 and lab.counted == [run]
