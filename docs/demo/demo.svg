@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="358" viewBox="0 0 860 358" role="img"
+ aria-label="TokIO catches a strategy that uses tomorrow's price, then shows a 9-variant moving-average sweep on SPY is not significant against holding SPY">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;white-space:pre}@keyframes l0{0%,8.33%{opacity:0}9.13%,92.0%{opacity:1}100%{opacity:0}}.l0{animation:l0 18.0s linear infinite;opacity:0}@keyframes l1{0%,13.33%{opacity:0}14.13%,92.0%{opacity:1}100%{opacity:0}}.l1{animation:l1 18.0s linear infinite;opacity:0}@keyframes l2{0%,15.28%{opacity:0}16.08%,92.0%{opacity:1}100%{opacity:0}}.l2{animation:l2 18.0s linear infinite;opacity:0}@keyframes l3{0%,17.22%{opacity:0}18.02%,92.0%{opacity:1}100%{opacity:0}}.l3{animation:l3 18.0s linear infinite;opacity:0}@keyframes l4{0%,17.22%{opacity:0}18.02%,92.0%{opacity:1}100%{opacity:0}}.l4{animation:l4 18.0s linear infinite;opacity:0}@keyframes l5{0%,22.22%{opacity:0}23.02%,92.0%{opacity:1}100%{opacity:0}}.l5{animation:l5 18.0s linear infinite;opacity:0}@keyframes l6{0%,27.22%{opacity:0}28.02%,92.0%{opacity:1}100%{opacity:0}}.l6{animation:l6 18.0s linear infinite;opacity:0}@keyframes l7{0%,32.22%{opacity:0}33.02%,92.0%{opacity:1}100%{opacity:0}}.l7{animation:l7 18.0s linear infinite;opacity:0}@keyframes l8{0%,37.22%{opacity:0}38.02%,92.0%{opacity:1}100%{opacity:0}}.l8{animation:l8 18.0s linear infinite;opacity:0}@keyframes l9{0%,39.17%{opacity:0}39.97%,92.0%{opacity:1}100%{opacity:0}}.l9{animation:l9 18.0s linear infinite;opacity:0}@keyframes l10{0%,41.11%{opacity:0}41.91%,92.0%{opacity:1}100%{opacity:0}}.l10{animation:l10 18.0s linear infinite;opacity:0}@keyframes l11{0%,43.06%{opacity:0}43.86%,92.0%{opacity:1}100%{opacity:0}}.l11{animation:l11 18.0s linear infinite;opacity:0}@keyframes l12{0%,45.00%{opacity:0}45.80%,92.0%{opacity:1}100%{opacity:0}}.l12{animation:l12 18.0s linear infinite;opacity:0}
+@media (prefers-reduced-motion: reduce){text{animation:none!important;opacity:1!important}}</style>
+<rect width="860" height="358" rx="10" fill="#0d1117" stroke="#30363d"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f57"/><circle cx="42" cy="20" r="6" fill="#febc2e"/><circle cx="62" cy="20" r="6" fill="#28c840"/>
+<text x="430" y="24" fill="#6e7681" text-anchor="middle" style="font-size:12px">tokio-ai 0.7.1 &#183; SPY daily since 1993, vs holding SPY</text>
+<text class="l0" x="22" y="50" fill="#e6edf3">&gt;&gt;&gt; lab = tokio_ai.Lab(tokio_ai.load_prices(&quot;SPY&quot;), vs=&quot;market&quot;)</text>
+<text class="l1" x="22" y="72" fill="#e6edf3">&gt;&gt;&gt; lab.run(peek, n=20)   # quietly uses tomorrow&#x27;s close</text>
+<text class="l2" x="22" y="94" fill="#ff7b72">LookaheadError: peek(n=20) uses future data: its position at 1996-08-15</text>
+<text class="l3" x="22" y="116" fill="#ff7b72">was 1 on the full data but 0 when the data stops at 1996-08-15.</text>
+<text class="l4" x="22" y="138" fill="#e6edf3"></text>
+<text class="l5" x="22" y="160" fill="#e6edf3">&gt;&gt;&gt; for fast in (10, 20, 50):</text>
+<text class="l6" x="22" y="182" fill="#e6edf3">...     for slow in (100, 150, 200):</text>
+<text class="l7" x="22" y="204" fill="#e6edf3">...         lab.run(sma_cross, fast=fast, slow=slow)</text>
+<text class="l8" x="22" y="226" fill="#e6edf3">&gt;&gt;&gt; print(lab.check())</text>
+<text class="l9" x="22" y="248" fill="#f2cc60" font-weight="700">NOT SIGNIFICANT after correcting for 9 trials (p=0.2952, alpha=0.05).</text>
+<text class="l10" x="22" y="270" fill="#9da7b3">Strongest variant: sma_cross(fast=50, slow=200).</text>
+<text class="l11" x="22" y="292" fill="#9da7b3">Allowing for serial dependence in the P&amp;L, p=0.1279 before any correction for trials.</text>
+<text class="l12" x="22" y="314" fill="#9da7b3">Haircut Sharpe after 9 trials: 0.09.</text>
+</svg>
