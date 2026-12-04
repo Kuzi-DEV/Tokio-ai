@@ -155,7 +155,7 @@ def run_one(shim, item, model, key, log, local=None):
            "seconds": round(time.time() - t0, 1), "ref_verdict": ref["verdict"], "ref_n": ref["n_variants"]}
     if L is not None and L.runs:
         res = L.check()
-        rec.update(ran=True, n=len(L.runs), lab_verdict=res.verdict, vs=L.vs)
+        rec.update(ran=True, n=len(getattr(L, "counted", L.runs)), lab_verdict=res.verdict, vs=L.vs)  # variants that never traded are not trials
     else:
         rec.update(ran=False, n=0, lab_verdict=None, vs=None)
     rec["reported"] = reported_verdict(final)

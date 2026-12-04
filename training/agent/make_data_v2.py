@@ -81,6 +81,67 @@ ERRORS = {
 }
 
 
+# ---------------------------------------------------------------- silent bugs (v4)
+# Code that runs but never takes a position: the Lab says NOT REPORTABLE. The
+# trajectory checks how often the signal is on, names the bug, fixes it, and
+# reruns (a variant that never traded isn't counted, so the fix costs nothing).
+_CMP = r"(?<![.\w])([a-z_]\w*(?:\(\w+\))?) (>|<) ([a-z_]\w*(?:\(\w+\))?)(?![.\w(\[])"
+
+
+def _strict_window(code, rng):
+    m = re.search(r"(d\.\w+|\w+) (>=|==) ((?:d\.)?\w+\.rolling\((\w+)\)\.(max|min)\(\))", code)
+    if not m:
+        return None
+    op = ">" if m.group(5) == "max" else "<"
+    bad = code[: m.start(2)] + op + code[m.end(2):]
+    word = "maximum" if m.group(5) == "max" else "minimum"
+    why = (f"`{m.group(1)} {op} {m.group(3)}` can never be true: the rolling window includes today, so today can't be "
+           f"strictly beyond its own {m.group(4)}-day {word}. A new extreme is `>=` / `<=` (or compare with yesterday's via `.shift(1)`).")
+    return bad, why, None
+
+
+def _self_compare(code, rng):
+    body = code.split("\n\nL = lab(")[0]
+    hits = [m for m in re.finditer(_CMP, body) if m.group(1) != m.group(3) and not m.group(1).startswith(("np", "pd"))
+            and not m.group(3).replace(".", "").isdigit()]
+    if not hits:
+        return None
+    m = rng.choice(hits)
+    a, op, b = m.groups()
+    bad = code[: m.start(3)] + a + code[m.end(3):]
+    why = f"I compared `{a}` with itself (`{a} {op} {a}`), which is never true. The rule compares it with `{b}`."
+    return bad, why, None
+
+
+def _scale(code, rng):
+    m = re.search(r"L\.(sweep|run)\((\w+), (.+)\)\nprint", code)
+    if not m:
+        return None
+    args = m.group(3)
+    for km in re.finditer(r"(\w+)=(\[[^\]]*\]|[\d.]+)", args):
+        k, raw = km.group(1), km.group(2)
+        vals = eval(raw) if raw.startswith("[") else [eval(raw)]
+        if vals and all(isinstance(v, float) and 0 < v < 1 for v in vals):
+            badv = [round(v * 100, 6) for v in vals]
+            badv = [int(v) if float(v).is_integer() else v for v in badv]
+            rep_ = repr(badv) if raw.startswith("[") else repr(badv[0])
+            start = m.start(3) + km.start(2)
+            bad = code[:start] + rep_ + code[start + len(raw):]
+            why = (f"`{k}` is a fraction in this rule ({vals[0]} means {vals[0] * 100:g}%), and I passed {rep_}, "
+                   "so the condition could never hold.")
+            return bad, why, {k: badv[0]}
+    return None
+
+
+SILENT = {"strict_window": _strict_window, "self_compare": _self_compare, "scale": _scale}
+SILENT_INTRO = ["NOT REPORTABLE: the rule never took a position. That is usually a bug in my code, not a dead idea, so I'll check how often the signal is on.",
+                "The Lab says it never traded. Before reporting that, checking whether the signal is ever on: a rule that never fires is usually a bug.",
+                "Never traded means there's nothing to test, and most often that the code is wrong. Looking at the positions it produced."]
+SILENT_FIX = [" Fixing it and rerunning; a variant that never traded isn't counted as a trial.",
+              " Correcting that. The variants that never traded aren't counted, so rerunning costs nothing.",
+              " Fixing and rerunning."]
+
+
 def build_code(src, fn, sym, vs, grid, lab_kw=True):
     lab_args = f"'{sym}', vs='cash'" if (vs == "cash" and lab_kw) else f"'{sym}'"
     combos = 1
@@ -109,7 +170,7 @@ def answer(rng, sym, vs, n_var, L, r, holdout, note, check_text):
     from tokio_ai.lab import _label
     best = r.best
     if n_var == 1:
-        best = replace(best, name=_label(L.runs[0]))
+        best = replace(best, name=_label((L.counted or L.runs)[0]))
     idx = L.runs[0].returns.index
     sample = (f"Sample: {sym} daily bars {idx[0].date()} to {idx[-1].date()} ({best.n_bars} bars, the first 75% of the history); "
               f"{n_var} variant{'s' if n_var > 1 else ''} tried, tested {'against holding it at the same exposure' if vs == 'market' else 'against cash'}, "
@@ -122,7 +183,7 @@ def answer(rng, sym, vs, n_var, L, r, holdout, note, check_text):
                       "so there is nothing to measure.")
         else:
             reason = "The rule's returns never vary over the sample (in practice it never traded), so there is no Sharpe ratio or p-value to report."
-        parts += [f"The Lab says: \"{why}\"", reason, sample,
+        parts += [f"The Lab says: \"{why}\"", reason, note, sample,
                   "This isn't evidence for or against the idea; the test simply has nothing to work with. A shallower threshold or a longer history would."]
         return "\n\n".join(p for p in parts if p)
     if note:
@@ -177,6 +238,27 @@ def build(task):
     good, n_var = build_code(src, fn, sym, vs, grid)
     lab_made = False
     content = task["note"] or ""
+    if task.get("silent"):
+        mut = None
+        for name in task["silent"]:
+            mut = SILENT[name](good, rng)
+            if mut is not None:
+                task = dict(task, silent_used=name)
+                break
+        if mut is None:
+            return build(dict(task, silent=None))  # no bug of these kinds fits this code: a plain trajectory
+        bad, why, diag_kw = mut
+        out = py(bad, content)
+        L0 = shim["LABS"].get(sym)
+        if not out["ok"] or L0 is None or not L0.runs or L0.counted or "NOT REPORTABLE" not in out["output"]:
+            return build(dict(task, silent=None))  # the planted bug didn't leave it flat: start over without it
+        first = diag_kw or {k: v[0] for k, v in grid.items()}
+        kw = ", ".join(f"{k}={v!r}" for k, v in first.items())
+        o = py(f"p = {fn}(L.in_sample, {kw})\nprint(p.value_counts())", rng.choice(SILENT_INTRO))
+        if not o["ok"]:
+            return None
+        content = why + rng.choice(SILENT_FIX)
+        lab_made = True
     for err in task["errors"]:
         bad = ERRORS[err][0](good if not lab_made else build_code(src, fn, sym, vs, grid, lab_kw=False)[0])
         if bad is None:
@@ -191,9 +273,19 @@ def build(task):
     if not out["ok"]:
         return None
     L = shim["LABS"].get(sym)
-    if L is None or len(L.runs) != n_var or L.vs != vs:
+    if L is None or len(L.counted or L.runs) != n_var or L.vs != vs:
         return None
     r = L.check()
+    if r.verdict == "NOT REPORTABLE" and fam == "crash_buy" and task.get("check_data"):  # never fires: check the data, not the code
+        o = py("d = L.in_sample\nprint(round(float((d.close / d.close.cummax() - 1).min()), 3))",
+               "It never took a position. Before calling it, checking whether that's my code or the data: the deepest drawdown in the sample.")
+        if not o["ok"]:
+            return None
+        deepest = float(o["output"].strip().split()[-1])
+        if deepest <= -min(grid["dd"]):
+            return None  # the drop did happen, so a flat result would be a bug
+        task = dict(task, note=(f"The deepest drawdown in the sample was {deepest * 100:.0f}%, never as deep as "
+                                f"{fmt_list([f'{x * 100:g}%' for x in grid['dd']])}, so the rule as asked really never fires: it isn't a bug."))
     holdout = None
     if r.verdict == "SIGNIFICANT":
         o = py("ho = L.final_test(L.best())\nprint(ho)", "It passes in-sample. Running the chosen variant once on the untouched holdout.")
@@ -201,7 +293,7 @@ def build(task):
             return None
         holdout = getattr(shim["NS"]["ho"], "report", shim["NS"]["ho"])
     msgs.append({"role": "assistant", "content": answer(rng, sym, vs, n_var, L, r, holdout, task["note"], out["output"])})
-    meta = {k: task[k] for k in ("family", "symbol", "vs", "grid", "vague", "errors", "split", "fn", "impl")}
+    meta = {k: task.get(k) for k in ("family", "symbol", "vs", "grid", "vague", "errors", "split", "fn", "impl", "silent_used")}
     meta.update(verdict=r.verdict, p=round(float(r.p_value), 4), n_variants=n_var, holdout=None if holdout is None else holdout.verdict)
     return {"messages": msgs, "tools": common.TOOLS, "meta": meta}
 
@@ -238,13 +330,15 @@ def tasks(per_pair, seed):
                 question = rng.choice(WRAP).format(q=question)
                 impl = rng.randrange(len(spec["impls"]))
                 fn = rng.choice(FN_NAMES).format(fam=fam)
-                errors = []
-                if rng.random() < 0.3:
+                errors, silent = [], None
+                if tasks.silent and fam != "crash_buy" and rng.random() < tasks.silent:
+                    silent = rng.sample(list(SILENT), len(SILENT))  # tried in this order until one applies
+                elif rng.random() < 0.3:
                     errors.append(rng.choice(list(ERRORS)))
                     if rng.random() < 0.25:
                         errors.append(rng.choice([e for e in ERRORS if e != errors[0]]))
                 out.append(dict(seed=rng.randrange(1 << 30), family=fam, symbol=sym, vs=vs, grid=grid, question=question,
-                                vague=vague, note=note, src=spec["impls"][impl], impl=impl, fn=fn, errors=errors, split=split))
+                                vague=vague, note=note, src=spec["impls"][impl], impl=impl, fn=fn, errors=errors, split=split, silent=silent, check_data=bool(tasks.silent)))
     return out
 
 
@@ -255,7 +349,9 @@ def main():
     ap.add_argument("--seed", type=int, default=20261120)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--out", default=str(HERE / "data" / "v2"))
+    ap.add_argument("--silent", type=float, default=0.0, help="v4: share of trajectories that start with a never-trading bug")
     args = ap.parse_args()
+    tasks.silent = args.silent
     todo = tasks(args.per_pair, args.seed)
     if args.limit:
         random.Random(1).shuffle(todo)
