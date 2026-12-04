@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **A variant that never trades is no longer counted as a trial.** A run that
+  is flat at every bar earns exactly zero on any data, so it can't come out
+  ahead by luck. It stays in `lab.runs`; `lab.counted` lists the runs that
+  count, and `check()` notes how many were left out. Before, fixing a rule
+  that never fired (a common bug: a breakout compared with a rolling high that
+  includes the same bar) cost a trial and made the corrected p-value worse.
+  Results with no idle variant are unchanged.
+
 ## 0.7.1 — 2026-11-25
 
 Fixes found while building a Lab-verified training set for a small agent model.
