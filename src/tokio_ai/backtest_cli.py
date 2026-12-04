@@ -1,19 +1,22 @@
 """`tokio-ai-backtest`: run check_backtest on a CSV, no Python required.
 
     tokio-ai-backtest pnl.csv --trials 40
+    tokio-ai-backtest pnl.csv --json
     tokio-ai-backtest equity.csv --equity --periods-per-year 52
     tokio-ai-backtest trades.csv --contracts price won --sizes count --fees 0.003
 
-The CSV needs a header row. Every column that parses as numbers is a
-strategy variant (per-bar returns, or with --equity an equity curve / price
-series that gets converted to returns); a non-numeric column such as a date
-is skipped. Empty cells are missing. "1.5%" is read as 0.015.
+Use --json for machine-readable output. The CSV needs a header row. Every
+column that parses as numbers is a strategy variant (per-bar returns, or with
+--equity an equity curve / price series that gets converted to returns); a
+non-numeric column such as a date is skipped. Empty cells are missing.
+"1.5%" is read as 0.015.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import sys
 
@@ -160,6 +163,34 @@ def _tradingview_files(paths: list[str]) -> bool:
     return all(flags)
 
 
+def _json_output(result) -> str:
+    """Serialize the decision and per-variant statistics as strict JSON."""
+    def finite(value):
+        number = float(value)
+        return number if math.isfinite(number) else None
+
+    return json.dumps(
+        {
+            "verdict": result.verdict,
+            "p_value": finite(result.p_value),
+            "alpha": finite(result.alpha),
+            "correction": result.correction,
+            "trials": result.trials,
+            "strategies": [
+                {
+                    "name": strategy.name,
+                    "sharpe": finite(strategy.sharpe),
+                    "p_adjusted": finite(strategy.p_adjusted),
+                    "p_alone": finite(strategy.p_alone),
+                    "n_bars": strategy.n_bars,
+                }
+                for strategy in result.strategies
+            ],
+        },
+        allow_nan=False,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     force_utf8_stdio()
     ap = argparse.ArgumentParser(
@@ -170,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="CSV with a header row and one numeric column per strategy variant; or one "
                          "or more TradingView Strategy Tester 'List of trades' exports (.csv/.xlsx), "
                          "recognised by their columns")
+    ap.add_argument("--json", action="store_true", help="print the result as JSON")
     ap.add_argument("--trials", type=int, help="variants tried in total (default: the columns given)")
     ap.add_argument("--columns", nargs="+", help="only these columns are variants")
     ap.add_argument("--benchmark", help="column to subtract from every variant first")
@@ -215,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("two exports have the same file name; rename one")
             res = check_backtest(lists if len(lists) > 1 else next(iter(lists.values())),
                                  trials=a.trials, periods_per_year=a.periods_per_year, alpha=a.alpha)
-            print(res)
+            print(_json_output(res) if a.json else res)
             return 0
         if len(a.csv) > 1:
             raise ValueError("several files are only for TradingView exports; put variants in columns")
@@ -240,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as e:
         print(f"tokio-ai-backtest: {e}", file=sys.stderr)
         return 2
-    print(res)
+    print(_json_output(res) if a.json else res)
     return 0
 
 

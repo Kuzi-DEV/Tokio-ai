@@ -319,6 +319,7 @@ backtest (one column per variant; a date column is skipped):
 
 ```bash
 tokio-ai-backtest pnl.csv --trials 40
+tokio-ai-backtest pnl.csv --json  # machine-readable verdict and per-variant statistics
 ```
 
 Nineteen SMA crossovers (fast 5/10/20/50, slow 50-250, long/short) on 20
