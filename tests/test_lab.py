@@ -230,6 +230,7 @@ def test_a_variant_that_never_trades_is_not_counted():
     dead = lab.run(never, k=1)
     assert dead.trades == 0 and lab.counted == []
     assert lab.check().verdict == "NOT REPORTABLE"
+    assert "1 variant(s) tried, none of which ever traded" in str(lab.check())
     lab.sweep(sma_cross, fast=[5, 10], slow=[50])
     assert len(lab.runs) == 3 and len(lab.counted) == 2
     res = lab.check()
