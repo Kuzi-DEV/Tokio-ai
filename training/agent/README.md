@@ -178,3 +178,14 @@ Next: average the four v2 seeds into one adapter (`soup.py`, exact: the average 
 `soup.py` averaged the four v2 seeds into one exact rank-64 adapter. Set A 59, set B 66 (seed mean 63.5 / 63.8). It lands at the seed average, not above it, so averaging seeds gives a typical model, not a better one. The seeds collectively get 89 (A) and 94 (B) questions right at least once, so what each run misses is mostly a different set of questions, not a shared blind spot.
 
 Next: twice the data (`make_data_v2.py --per-pair 4`, 2,398 training conversations vs 1,194; same families, tickers and dev set; more question, grid and code variation), seeds 0 and 1.
+
+## Twice the data, four seeds (2026-12-03)
+
+| | set A seeds (mean, SD) | set A agree | set B seeds (mean, SD) | set B agree |
+|---|---|---|---|---|
+| v2 data (1,194) | 52, 73, 69, 60 (63.5, 9.4) | 66 | 75, 52, 71, 57 (63.8, 11.0) | 63 |
+| 2x data (2,398) | 55, 53, 58, 68 (58.5, 6.7) | 71 | 63, 72, 67, 63 (66.2, 4.3) | 68 |
+
+More data made runs steadier (SD down by a third to a half, agreement up about 5 questions) but did not raise the score: -5 on A, +2.5 on B, both inside noise. On set A, wrong verdicts with working code rose from 50 to 75 across four runs: the code ran and the count of variants was right, but the rule it implemented differs from the question's (the model reported its own result honestly). That is a reading-the-spec failure, and more of the same data doesn't fix it.
+
+Running: 2x data, two epochs, seeds 0 and 1.
