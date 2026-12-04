@@ -16,7 +16,10 @@ usual ways a backtest flatters itself:
 - **Every variant you run is counted.** `lab.check()` tests the best of
   everything you tried, corrected for all of it (Romano-Wolf across the
   variants' actual returns, plus the probability of backtest overfitting).
-  There is no trial count to remember.
+  There is no trial count to remember. A variant that never trades (flat at
+  every bar) is kept in `lab.runs` but not counted: its returns are zero
+  whatever the data, so it can't be a lucky find, and fixing a rule that
+  never fired shouldn't cost you a trial.
 - **A locked holdout.** The last `holdout` share of the data is invisible to
   your signal until `lab.final_test(signal, **params)`, which works once.
 
@@ -124,8 +127,18 @@ class Lab:
         run = Run(name, dict(params), r, held, a, trades, len(self.runs) + 1, "in-sample", signal=signal)
         self._keys[key] = len(self.runs)
         self.runs.append(run)
-        run.report = self._report([run], trials=len(self.runs))
+        run.report = self._report([run], trials=max(1, len(self.counted)))
         return run
+
+    @property
+    def counted(self) -> list[Run]:
+        """The variants that count as trials: every run that traded at least once.
+
+        A run that is flat at every bar earns exactly zero on any data, so it
+        can't come out ahead by luck and adds nothing to the search. It stays
+        in `runs`, and `check()` says how many were left out.
+        """
+        return [r for r in self.runs if r.trades > 0]
 
     def _name(self, signal) -> str:
         """A display name unique to this function object: two different signals never share one.
@@ -157,14 +170,24 @@ class Lab:
         """Every variant run so far, tested together: the honest verdict on the search."""
         if not self.runs:
             raise ValueError("nothing has been run yet")
-        return self._report(self.runs, trials=len(self.runs), **kwargs)
+        live = self.counted
+        if not live:  # nothing ever traded: report them all (NOT REPORTABLE)
+            return self._report(self.runs, trials=len(self.runs), **kwargs)
+        res = self._report(live, trials=len(live), **kwargs)
+        idle = len(self.runs) - len(live)
+        if idle:
+            res.notes.append(f"{idle} variant(s) never traded (flat at every bar) and are not counted: "
+                             "a rule that never takes a position earns zero on any data, so it can't be a "
+                             "lucky find.")
+        return res
 
     def best(self) -> Run:
         """The variant `check()` reports as strongest (lowest corrected p-value)."""
-        if len(self.runs) == 1:  # a single run is reported unnamed ("strategy"), so there is nothing to match
-            return self.runs[0]
+        live = self.counted or self.runs
+        if len(live) == 1:  # a single run is reported unnamed ("strategy"), so there is nothing to match
+            return live[0]
         label = self.check().best.name
-        return next(r for r in self.runs if _label(r) == label)
+        return next(r for r in live if _label(r) == label)
 
     def final_test(self, signal: Callable | Run, *, force: bool = False, **params) -> Run:
         """The one look at the holdout: the chosen variant on data it has never seen.
