@@ -172,7 +172,11 @@ class Lab:
             raise ValueError("nothing has been run yet")
         live = self.counted
         if not live:  # nothing ever traded: report them all (NOT REPORTABLE)
-            return self._report(self.runs, trials=len(self.runs), **kwargs)
+            res = self._report(self.runs, trials=len(self.runs), **kwargs)
+            k = len(self.runs)
+            res.notes[:] = [n.replace(f"{k} variant(s) counted", f"{k} variant(s) tried, none of which ever traded")
+                            for n in res.notes]
+            return res
         res = self._report(live, trials=len(live), **kwargs)
         idle = len(self.runs) - len(live)
         if idle:
