@@ -225,6 +225,15 @@ def test_cli_bad_input_exits_2(tmp_path, capsys):
     assert "no numeric columns" in capsys.readouterr().err
 
 
+def test_cli_version_prints_package_version(capsys):
+    from tokio_ai import __version__
+
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["--version"])
+    assert exc.value.code == 0
+    assert __version__ in capsys.readouterr().out
+
+
 def test_to_returns():
     out = to_returns([100.0, 110.0, 99.0])
     assert math.isnan(out[0])

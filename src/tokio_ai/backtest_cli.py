@@ -17,6 +17,7 @@ import csv
 import math
 import sys
 
+from . import __version__
 from ._stdio import force_utf8_stdio
 
 
@@ -166,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="tokio-ai-backtest",
         description="Is this backtest distinguishable from luck, given how many variants you tried?",
     )
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("csv", nargs="+",
                     help="CSV with a header row and one numeric column per strategy variant; or one "
                          "or more TradingView Strategy Tester 'List of trades' exports (.csv/.xlsx), "
