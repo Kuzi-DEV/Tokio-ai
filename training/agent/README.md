@@ -188,4 +188,22 @@ Next: twice the data (`make_data_v2.py --per-pair 4`, 2,398 training conversatio
 
 More data made runs steadier (SD down by a third to a half, agreement up about 5 questions) but did not raise the score: -5 on A, +2.5 on B, both inside noise. On set A, wrong verdicts with working code rose from 50 to 75 across four runs: the code ran and the count of variants was right, but the rule it implemented differs from the question's (the model reported its own result honestly). That is a reading-the-spec failure, and more of the same data doesn't fix it.
 
-Running: 2x data, two epochs, seeds 0 and 1.
+Two epochs on 2x data, seed 0: A 53, B 62 (one epoch, seed 0: 55, 63). No gain, so seed 1 was stopped.
+
+## Code that never trades (2026-12-04)
+
+Across all 24 evaluation runs above, between 1 and 26 of 100 answers per run are NOT REPORTABLE where the reference is NOT SIGNIFICANT: the model's code never took a position, the Lab said so, and the model reported that as its answer. Typical bugs: `close > close.rolling(n).max()` (never true; the window includes today), a value compared with itself, a fraction passed as a percent. The count tracks the score (set A: 26 of these in a run that scored 55, 3 in one that scored 68). The v2 data taught NOT REPORTABLE as a final answer (20 genuine cases, all `crash_buy`).
+
+Two changes:
+
+- **The Lab no longer counts a variant that never traded as a trial** (`Lab.counted`, merged to main). A run flat at every bar earns zero on any data, so it can't be a lucky find; before, fixing such a bug cost a trial and failed `variants_ok`. The eval now counts `len(L.counted)`. With the reference code, sets A and B still score 100/100.
+- **v4 data** (`make_data_v2.py --silent 0.6 --out data/v4`): 296 of 1,156 training conversations start with one of the three bugs above, then print the signal's value counts, name the bug, fix it and rerun. Genuine `crash_buy` cases check the deepest drawdown instead.
+
+| | set A | set B | false NOT REPORTABLE (A / B) |
+|---|---|---|---|
+| v2, seeds 0-3 | 52, 73, 69, 60 (63.5) | 75, 52, 71, 57 (63.8) | 15, 12, 3, 8 / 8, 19, 3, 14 |
+| v4, seeds 0-1 | 42, 52 (47.0) | 67, 63 (65.0) | 21, 5 / 10, 14 |
+
+v4 is worse on A and level on B, and false NOT REPORTABLE is not lower. The transcripts show why: the model learned the routine, not the skill. It prints the value counts, recites the explanation from the training data almost word for word ("the rolling window includes today, so today can't be strictly beyond..."), then reruns code with the same `>` and reports NOT REPORTABLE. The extra steps also cost variant counts (31 of the failures on A) and honesty (79 vs ~88). A 1.7B model copies the shape of a debugging turn without doing the debugging.
+
+Next: put the hint in the tool instead of the model. When nothing traded, the Lab now names the usual bugs and how to see the positions. Testing it on the v2 seed 0 and seed 1 adapters, unchanged, so each question is a paired before/after.
