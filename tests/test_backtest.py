@@ -1,4 +1,6 @@
+import json
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,7 +9,7 @@ np = pytest.importorskip("numpy")
 import tokio_ai  # noqa: E402
 from tokio_ai import BacktestResult, check_backtest  # noqa: E402
 from tokio_ai.backtest import andrews_bandwidth, fixed_b_scale  # noqa: E402
-from tokio_ai.backtest_cli import main as cli_main  # noqa: E402
+from tokio_ai.backtest_cli import _json_output, main as cli_main  # noqa: E402
 from tokio_ai.backtest_cli import read_columns, to_returns  # noqa: E402
 from tokio_ai.family import _romano_wolf  # noqa: E402
 
@@ -19,6 +21,42 @@ def _noise(n, seed, sd=0.01):
 def test_exported_from_the_package():
     assert tokio_ai.check_backtest is check_backtest
     assert tokio_ai.BacktestResult is BacktestResult
+
+
+def test_backtest_cli_json_is_strict_and_includes_each_variant(tmp_path, capsys):
+    csv_path = tmp_path / "pnl.csv"
+    rows = ["winner,flat"]
+    rows.extend(f"{0.001 + (i % 7 - 3) * 0.0001},0" for i in range(100))
+    csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+    assert cli_main([str(csv_path), "--json"]) == 0
+
+    def reject_nonstandard_constant(value):
+        raise AssertionError(f"non-standard JSON constant: {value}")
+
+    result = json.loads(capsys.readouterr().out, parse_constant=reject_nonstandard_constant)
+    assert result["verdict"] in {"SIGNIFICANT", "NOT SIGNIFICANT", "NOT REPORTABLE"}
+    assert result["correction"] in {"none", "sidak", "romano_wolf"}
+    assert [strategy["name"] for strategy in result["strategies"]] == ["winner", "flat"]
+    assert all("p_adjusted" in strategy and "sharpe" in strategy for strategy in result["strategies"])
+
+
+def test_backtest_json_replaces_non_finite_values_with_null():
+    strategy = SimpleNamespace(
+        name="flat", sharpe=math.nan, p_adjusted=1.0, p_alone=1.0, n_bars=100
+    )
+    result = SimpleNamespace(
+        verdict="NOT REPORTABLE",
+        p_value=math.nan,
+        alpha=0.05,
+        correction="none",
+        trials=1,
+        strategies=[strategy],
+    )
+
+    output = json.loads(_json_output(result))
+    assert output["p_value"] is None
+    assert output["strategies"][0]["sharpe"] is None
 
 
 def test_real_edge_is_significant_and_zero_edge_is_not():
