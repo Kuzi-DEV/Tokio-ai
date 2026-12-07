@@ -46,6 +46,14 @@ PRICE_COLUMNS = ("open", "high", "low", "close", "volume")
 LOOKAHEAD_CUTS = 6
 
 
+NEVER_TRADED_HINT = (
+    "No variant ever took a position. If the rule should trade, it is most likely a bug, not a dead idea. "
+    "The usual ones: comparing with a rolling max or min that includes the same bar (`close > "
+    "close.rolling(n).max()` is never true; the prior n days are `close.rolling(n).max().shift(1)`), comparing a "
+    "value with itself, or a threshold on the wrong scale (2 where the rule means 0.02). To see the positions: "
+    "`print(signal(lab.in_sample, **params).value_counts())`.")
+
+
 class LookaheadError(ValueError):
     """The signal's past positions changed when future bars were removed."""
 
@@ -176,6 +184,7 @@ class Lab:
             k = len(self.runs)
             res.notes[:] = [n.replace(f"{k} variant(s) counted", f"{k} variant(s) tried, none of which ever traded")
                             for n in res.notes]
+            res.notes.append(NEVER_TRADED_HINT)
             return res
         res = self._report(live, trials=len(live), **kwargs)
         idle = len(self.runs) - len(live)
