@@ -253,3 +253,39 @@ def test_a_constant_long_position_still_counts():
     lab = Lab(_bars(), holdout=0.2)
     run = lab.run(lambda d: d.close * 0 + 1.0)
     assert run.trades == 1 and lab.counted == [run]
+
+
+def test_plot_has_one_trace_per_variant_plus_benchmark():
+    pytest.importorskip("plotly")
+    d = _bars(500)
+
+    lab_cash = Lab(d, holdout=0.2, vs="cash")
+    with pytest.raises(ValueError, match="nothing has been run yet"):
+        lab_cash.plot()
+
+    lab_cash.sweep(sma_cross, fast=[5, 10], slow=[50])
+    fig_cash = lab_cash.plot()
+    assert len(fig_cash.data) == len(lab_cash.runs) + 1
+    assert fig_cash.data[0].name == "sma_cross(fast=5, slow=50)"
+    assert fig_cash.data[1].name == "sma_cross(fast=10, slow=50)"
+    assert "buy & hold" in fig_cash.data[-1].name
+
+    # Under vs="market", the benchmark holds the asset at the same average exposure.
+    lab_mkt = Lab(d, holdout=0.2, vs="market", commission=0.0, slippage=0.0)
+    run_half = lab_mkt.run(lambda x: pd.Series(0.5, index=x.index))
+    fig_mkt = lab_mkt.plot()
+    assert len(fig_mkt.data) == 2
+    assert "exposure" in fig_mkt.data[-1].name
+    want_bench = ((1.0 + lab_mkt._held_at(float(run_half.positions.mean()), run_half)).cumprod() - 1.0) * 100.0
+    assert np.allclose(fig_mkt.data[-1].y, want_bench.to_numpy())
+
+
+def test_plot_missing_plotly_hints_extra(monkeypatch):
+    import sys
+
+    lab = Lab(_bars(300), holdout=0.2)
+    lab.run(sma_cross, fast=5, slow=20)
+    monkeypatch.setitem(sys.modules, "plotly", None)
+    monkeypatch.setitem(sys.modules, "plotly.graph_objects", None)
+    with pytest.raises(ImportError, match=r'pip install "tokio-ai\[plot\]"'):
+        lab.plot()
