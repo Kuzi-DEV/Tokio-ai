@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 — 2026-12-08
 
+The first release with work from outside contributors: thank you
+@techkayacodes, @jwalith4418-Mj and @mlubbad.
+
+- **`tokio-ai-backtest --json`** prints the result as JSON, for scripts and
+  CI (#25, @jwalith4418-Mj).
+- **`tokio-ai-backtest --version`** (#24, @techkayacodes).
+- **Trade lists written with Arabic numerals parse.** A return such as
+  `−٢٫٥٪` was dropped with "no closed trades with a P&L"; the Arabic decimal,
+  thousands and percent marks are now read (#28, @mlubbad).
+- **A statistics glossary** explains each number TokIO prints in plain
+  English, with the paper behind it ([docs/glossary.md](docs/glossary.md),
+  #27, @techkayacodes).
 - **A variant that never trades is no longer counted as a trial.** A run that
   is flat at every bar earns exactly zero on any data, so it can't come out
   ahead by luck. It stays in `lab.runs`; `lab.counted` lists the runs that
