@@ -19,7 +19,8 @@ rate, published and reproducible.
 **[Try it in your browser](https://kuzi-dev.github.io/Tokio-ai/terminal/)** (nothing to install) ·
 **[Colab notebook](https://colab.research.google.com/github/Kuzi-DEV/Tokio-ai/blob/main/examples/check_your_backtest.ipynb)** ·
 **[How we tested the tests](docs/calibration.md)** ·
-**[Case studies](docs/case-studies.md)**
+**[Case studies](docs/case-studies.md)** ·
+**[Glossary](docs/glossary.md)**
 
 ```bash
 pip install tokio-ai            # the statistics; needs only numpy
