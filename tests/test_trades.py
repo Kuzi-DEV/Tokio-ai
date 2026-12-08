@@ -45,6 +45,13 @@ def test_falls_back_to_pnl_over_entry_notional(tmp_path):
     assert read_tradingview(p).returns == pytest.approx([0.10])
 
 
+def test_arabic_numeric_separators_in_csv(tmp_path):
+    p = _write(tmp_path, "Trade #;Type;Date/Time;Price USD;Net P&L %\n"
+                         "1;Entry long;2024-01-01 09:30;١٬٠٠٠٫٠٠;\n"
+                         "1;Exit long;2024-01-02 16:00;٩٧٥;−٢٫٥٪\n")
+    assert read_tradingview(p).returns == pytest.approx([-0.025])
+
+
 def test_open_trades_are_skipped(tmp_path):
     p = _write(tmp_path, "Trade #,Type,Date/Time,Signal,Price USD,Net P&L USD,Net P&L %\n"
                          "1,Entry long,2024-01-01 00:00,L,50,,\n"

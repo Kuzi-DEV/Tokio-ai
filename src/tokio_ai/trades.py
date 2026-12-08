@@ -69,12 +69,16 @@ def _naive(t: datetime) -> datetime:
     return t.replace(tzinfo=None) if t.tzinfo is None else t.astimezone().replace(tzinfo=None)
 
 
+# float() accepts Arabic-Indic digits, but not Arabic separators or percent signs.
+_NUMERIC_MARKS = str.maketrans({"٫": ".", "٬": None, ",": None, "−": "-", "٪": None, "%": None})
+
+
 def _num(cell: Any) -> float | None:
     if cell is None:
         return None
     if isinstance(cell, (int, float)):
         return None if isinstance(cell, float) and math.isnan(cell) else float(cell)
-    c = str(cell).strip().replace(",", "").replace("−", "-").replace("%", "")
+    c = str(cell).strip().translate(_NUMERIC_MARKS)
     if not c or c.lower() in {"nan", "-", "n/a", "none"}:
         return None
     try:
