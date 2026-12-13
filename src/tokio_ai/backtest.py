@@ -49,6 +49,7 @@ from .rigor.provenance import stamp
 # mean much (about three months of daily bars).
 MIN_BARS = 60
 MIN_PBO_VARIANTS = 4
+TABLE_ROWS = 20  # variant rows printed; a longer grid (a 500-epoch hyperopt) is cut, never dropped
 # Below this skewness the P&L looks like a book of favourites or short
 # options: many small wins, rare large losses. Estimated-variance tests
 # over-fire there (HAC 12-16% at 98c, 9% at 95c, on fairly priced
@@ -289,6 +290,9 @@ class BacktestResult:
             lines.append(f"{'variant':<{width}}  {'Sharpe':>7}  {'p naive':>8}  {'p alone':>8}  "
                          f"{'p adj':>8}  {'haircut':>7}  verdict")
             order = sorted(self.strategies, key=lambda s: (not s.reportable, s.p_adjusted, -s.sharpe))
+            hidden = len(order) - TABLE_ROWS if len(order) > TABLE_ROWS + 5 else 0
+            if hidden:
+                order = order[:TABLE_ROWS]
             for s in order:
                 if not s.reportable:
                     lines.append(f"{s.name:<{width}}  NOT REPORTABLE ({s.n_bars} bars)")
@@ -296,6 +300,8 @@ class BacktestResult:
                 v = "SIGNIFICANT" if s.significant(self.alpha) else "not significant"
                 lines.append(f"{s.name:<{width}}  {s.sharpe:>7.2f}  {s.p_naive:>8.4f}  "
                              f"{s.p_alone:>8.4f}  {s.p_adjusted:>8.4f}  {s.haircut_sharpe:>7.2f}  {v}")
+            if hidden:
+                lines.append(f"... and {hidden} more, all counted (every row is in `.strategies`).")
         extra = self._cost_lines()
         if self.robustness is not None and b.reportable:
             extra = extra + self.robustness.lines()

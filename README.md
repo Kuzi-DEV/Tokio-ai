@@ -20,7 +20,8 @@ rate, published and reproducible.
 **[Colab notebook](https://colab.research.google.com/github/Kuzi-DEV/Tokio-ai/blob/main/examples/check_your_backtest.ipynb)** ·
 **[How we tested the tests](docs/calibration.md)** ·
 **[Case studies](docs/case-studies.md)** ·
-**[Glossary](docs/glossary.md)**
+**[Glossary](docs/glossary.md)** ·
+**[Freqtrade](docs/freqtrade.md)**
 
 ```bash
 pip install tokio-ai            # the statistics; needs only numpy
@@ -33,6 +34,8 @@ import tokio_ai
 print(tokio_ai.check_backtest(pf))      # a vectorbt Portfolio, a whole parameter grid included
 print(tokio_ai.check_backtest(stats))   # what backtesting.py's Backtest(...).run() returns
 print(tokio_ai.check_backtest(tokio_ai.read_tradingview("List of trades.csv")))  # TradingView
+print(tokio_ai.check_backtest(tokio_ai.read_freqtrade("user_data/hyperopt_results").returns,
+                              periods_per_year=365))  # freqtrade: every hyperopt epoch
 print(tokio_ai.check_backtest(pnl, trials=40))  # or plain per-bar returns, from anywhere
 ```
 
@@ -476,6 +479,21 @@ for lookahead (a signal using the bar's own close or later) before trusting it.
 ```
 
 An honest 10/50 crossover on the same data: 0.61, and 0.61 a bar later.
+
+## Freqtrade
+
+```bash
+tokio-ai-backtest user_data/hyperopt_results   # or user_data/backtest_results, or a .fthypt / .zip
+```
+
+Freqtrade's hyperopt file keeps the trades of every epoch, so TokIO tests the
+winner against all of them: the epochs it was picked from are the trials.
+Each variant is the account's daily return; compounded, it reproduces
+freqtrade's final balance. Along the way we found that freqtrade's summary
+Sharpe divides a per-day mean by a per-trade standard deviation, so it
+shrinks for strategies that trade rarely and grows for ones that trade
+often, and `SharpeHyperOptLoss` inherits that. Details and a real run:
+[docs/freqtrade.md](docs/freqtrade.md).
 
 ## TradingView
 
