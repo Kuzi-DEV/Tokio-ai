@@ -468,12 +468,16 @@ def reset_agent():
     for k in [k for k in NS if k not in ("np", "t", "tokio_ai", "lab", "check_backtest", "prices", "__name__", "__builtins__")]:
         del NS[k]
 
+def _counted(l):
+    """Variants that count as trials: since 0.7.2, one that never traded does not."""
+    return getattr(l, "counted", l.runs)
+
 def run_code(code, prior):
     global LEDGER_PRIOR, RUN_CHECKS
     LEDGER_PRIOR = int(prior)
     RUN_CHECKS = []
     NS["pd"] = _pd()
-    before = {s: len(l.runs) for s, l in LABS.items()}
+    before = {s: len(_counted(l)) for s, l in LABS.items()}
     buf = io.StringIO()
     ok = True
     try:
@@ -493,7 +497,7 @@ def run_code(code, prior):
         buf.write("".join(tb[-3:]))
     checks = list(RUN_CHECKS)
     for s, l in LABS.items():
-        k = len(l.runs) - before.get(s, 0)
+        k = len(_counted(l)) - before.get(s, 0)
         if k > 0:
             checks.append({"name": f"agent: {s} lab", "n": k, "sig": False})
     out = buf.getvalue() or "(no output; print what you need)"
@@ -577,7 +581,7 @@ def run(text, kind, trials, ppy_user, prior_variants):
 <script>
 (() => {
   const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
-  const TOKIO = "tokio-ai==0.7.1";
+  const TOKIO = "tokio-ai==0.7.2";
   const $ = (id) => document.getElementById(id);
   const out = $("out"), runBtn = $("run");
   let current = null;            // {name, text}
