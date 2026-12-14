@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.3 — 2026-12-13
 
 - **Freqtrade results.** `tokio_ai.read_freqtrade` and `tokio-ai-backtest`
   read a backtest (`.zip`/`.json`), a hyperopt (`.fthypt`) or the folder
