@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Freqtrade results.** `tokio_ai.read_freqtrade` and `tokio-ai-backtest`
+  read a backtest (`.zip`/`.json`), a hyperopt (`.fthypt`) or the folder
+  holding them. Every hyperopt epoch is a variant, so the winner is judged
+  against everything it was picked from; epochs that made no trades are not
+  counted. Each variant is the account's daily return. See
+  [docs/freqtrade.md](docs/freqtrade.md), which also shows that freqtrade's
+  own Sharpe mixes per-day and per-trade units.
+- **Long variant tables are cut to the 20 strongest rows** in the printed
+  report (over 25 variants). Every variant still counts and stays in
+  `.strategies`.
+
 ## 0.7.2 — 2026-12-08
 
 The first release with work from outside contributors: thank you

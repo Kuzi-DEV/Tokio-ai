@@ -164,7 +164,7 @@ def _tradingview_files(paths: list[str]) -> bool:
     return all(flags)
 
 
-def _json_output(result) -> str:
+def _json_output(result, extra: dict | None = None) -> str:
     """Serialize the decision and per-variant statistics as strict JSON."""
     def finite(value):
         number = float(value)
@@ -187,6 +187,7 @@ def _json_output(result) -> str:
                 }
                 for strategy in result.strategies
             ],
+            **(extra or {}),
         },
         allow_nan=False,
     )
@@ -202,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("csv", nargs="+",
                     help="CSV with a header row and one numeric column per strategy variant; or one "
                          "or more TradingView Strategy Tester 'List of trades' exports (.csv/.xlsx), "
-                         "recognised by their columns")
+                         "recognised by their columns; or a freqtrade backtest (.zip/.json) or hyperopt "
+                         "(.fthypt) result, or the folder holding it")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     ap.add_argument("--trials", type=int, help="variants tried in total (default: the columns given)")
     ap.add_argument("--columns", nargs="+", help="only these columns are variants")
@@ -241,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
     from .backtest import check_backtest  # numpy import deferred until arguments are valid
 
     try:
+        from .freqtrade import is_freqtrade_path
+
+        if len(a.csv) == 1 and is_freqtrade_path(a.csv[0]):
+            return _freqtrade(a, check_backtest)
         if _tradingview_files(a.csv):
             from .trades import read_tradingview
 
@@ -275,6 +281,36 @@ def main(argv: list[str] | None = None) -> int:
         print(f"tokio-ai-backtest: {e}", file=sys.stderr)
         return 2
     print(_json_output(res) if a.json else res)
+    return 0
+
+
+def _freqtrade(a, check_backtest) -> int:
+    from .freqtrade import read_freqtrade
+
+    ignored = [f for f, on in (("--columns", a.columns), ("--benchmark", a.benchmark), ("--equity", a.equity),
+                               ("--basis", a.basis != "position")) if on]
+    if ignored:
+        raise ValueError(f"{', '.join(ignored)} don't apply to freqtrade results: every strategy or epoch "
+                         "that traded is tested, as daily account returns")
+    run = read_freqtrade(a.csv[0])
+    variants = run.returns if len(run.returns) > 1 else next(iter(run.returns.values()))
+    res = check_backtest(variants, trials=a.trials, periods_per_year=a.periods_per_year or run.periods_per_year,
+                         alpha=a.alpha)
+    if a.json:
+        print(_json_output(res, {"freqtrade": {"kind": run.kind, "source": run.source, "best": run.best,
+                                               "params": run.params.get(run.best) if run.best else None,
+                                               "idle": run.idle, "trades": run.trades, "notes": run.notes}}))
+    else:
+        what = "hyperopt epochs" if run.kind == "hyperopt" else "strategies"
+        print(f"freqtrade {run.kind}: {run.source}, {len(run.returns)} {what} that traded, "
+              f"{len(run.days)} days, daily account returns\n")
+        print(res)
+        for n in run.notes:
+            print(n)
+        pick = next((x for x in res.strategies if x.name == run.best), None)
+        if pick is not None and len(res.strategies) > 1:
+            print(f"Its Sharpe is {pick.sharpe:.2f}, p={pick.p_alone:.4f} alone and "
+                  f"p={pick.p_adjusted:.4f} after the {res.trials} trials.")
     return 0
 
 
