@@ -193,6 +193,67 @@ class Lab:
         label = self.check().best.name
         return next(r for r in live if _label(r) == label)
 
+    def plot(self, *, title: str | None = None):
+        """Interactive cumulative-return chart of each variant against the benchmark (plotly).
+
+        Draws one trace per variant in `self.runs` plus the benchmark: holding the
+        asset (buy & hold) under `vs="cash"`, or holding the asset at the same
+        average exposure under `vs="market"`.
+        """
+        try:
+            import plotly.graph_objects as go
+        except ImportError as exc:
+            raise ImportError('plotting needs plotly: pip install "tokio-ai[plot]"') from exc
+        if not self.runs:
+            raise ValueError("nothing has been run yet")
+
+        fig = go.Figure()
+        for run in self.runs:
+            equity = ((1.0 + run.returns.fillna(0.0)).cumprod() - 1.0) * 100.0
+            fig.add_trace(go.Scatter(
+                x=equity.index,
+                y=equity.to_numpy(),
+                mode="lines",
+                name=_label(run),
+                hovertemplate="%{x}<br>%{y:+.1f}%<extra>%{fullData.name}</extra>",
+            ))
+
+        ref = self.runs[0]
+        asset = self.symbol or "benchmark"
+        if self.vs == "market":
+            basis = self.counted or self.runs
+            w = float(sum(float(r.positions.mean()) for r in basis) / len(basis))
+            bench_ret = self._held_at(w, ref)
+            bench_name = f"{asset} (held at {w:.0%} exposure)"
+        else:
+            bench_ret = self._held_at(1.0, ref)
+            bench_name = f"{asset} (buy & hold)"
+
+        bench_equity = ((1.0 + bench_ret.fillna(0.0)).cumprod() - 1.0) * 100.0
+        fig.add_trace(go.Scatter(
+            x=bench_equity.index,
+            y=bench_equity.to_numpy(),
+            mode="lines",
+            name=bench_name,
+            line={"color": "black", "dash": "dash", "width": 2},
+            hovertemplate="%{x}<br>%{y:+.1f}%<extra>%{fullData.name}</extra>",
+        ))
+
+        fig.add_hline(y=0, line_dash="dot", line_color="gray", opacity=0.5)
+        if title is None:
+            head = self.symbol or "Lab"
+            title = f"{head} · {len(self.runs)} variant(s) vs {bench_name}"
+        fig.update_layout(
+            title=title,
+            xaxis_title="date",
+            yaxis_title="cumulative return (%)",
+            hovermode="x unified",
+            legend={"x": 0, "y": 1},
+            margin={"l": 50, "r": 20, "t": 50, "b": 40},
+            height=500,
+        )
+        return fig
+
     def final_test(self, signal: Callable | Run, *, force: bool = False, **params) -> Run:
         """The one look at the holdout: the chosen variant on data it has never seen.
 
