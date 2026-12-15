@@ -32,6 +32,8 @@ Rules for using it well:
   does not escape the correction.
 - Use get_prices to get data as a CSV you can load in your own code.
 - Use backtest_positions when you have a position series: it adds costs and a lookahead check.
+- For freqtrade, run check_freqtrade on user_data/hyperopt_results or user_data/backtest_results:
+  it tests the hyperopt winner against every epoch it was picked from.
 - Quote TokIO's verdict line as it is. Don't round "not significant" up to "promising".
 """
 
@@ -147,6 +149,27 @@ def check_backtest(returns_csv: str, columns: list[str] | None = None, trials: i
     data = num.iloc[:, 0] if n == 1 else {c: num[c].dropna() for c in num.columns}
     res = _cb(data, **kwargs)
     return f"{res}\n\n{_ledger_note(total, n)}"
+
+
+def check_freqtrade(path: str, trials: int | None = None, label: str | None = None) -> str:
+    """Was a freqtrade hyperopt winner or backtest skill or luck? Reads freqtrade's own result files.
+
+    path: user_data/hyperopt_results (the latest hyperopt), user_data/backtest_results (the latest
+      backtest), or a specific .fthypt / backtest-result-*.zip / .json file.
+    Every hyperopt epoch that traded (or every strategy in a --strategy-list backtest) is a variant,
+    as daily account returns, so the winner is corrected for all of them AND for everything
+    checked earlier in this session. trials: total if you also ran other hyperopts on this data.
+    Also names freqtrade's own pick and its parameters.
+    """
+    from .backtest import check_backtest as _cb
+    from .freqtrade import freqtrade_report, read_freqtrade
+    run = read_freqtrade(str(Path(path).expanduser()))
+    n = len(run.returns)
+    total = LEDGER.add(label or run.source, n)
+    use_trials = max(total, trials or 0)
+    data = run.returns if n > 1 else next(iter(run.returns.values()))
+    res = _cb(data, trials=use_trials if use_trials > n else None, periods_per_year=run.periods_per_year)
+    return f"{freqtrade_report(run, res)}\n\n{_ledger_note(total, n)}"
 
 
 def backtest_positions(symbol: str, positions_csv: str, costs_bps: float = 1.0, vs: str = "market",
@@ -280,7 +303,7 @@ def reset_session(confirm: bool = False) -> str:
     return f"Ledger cleared ({n} variants forgotten)."
 
 
-TOOLS = [get_prices, check_backtest, backtest_positions, check_contracts, vol_surface, put_call,
+TOOLS = [get_prices, check_backtest, check_freqtrade, backtest_positions, check_contracts, vol_surface, put_call,
          session_trials, reset_session]
 
 

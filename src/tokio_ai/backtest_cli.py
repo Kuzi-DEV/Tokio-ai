@@ -285,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _freqtrade(a, check_backtest) -> int:
-    from .freqtrade import read_freqtrade
+    from .freqtrade import freqtrade_report, read_freqtrade
 
     ignored = [f for f, on in (("--columns", a.columns), ("--benchmark", a.benchmark), ("--equity", a.equity),
                                ("--basis", a.basis != "position")) if on]
@@ -301,16 +301,7 @@ def _freqtrade(a, check_backtest) -> int:
                                                "params": run.params.get(run.best) if run.best else None,
                                                "idle": run.idle, "trades": run.trades, "notes": run.notes}}))
     else:
-        what = "hyperopt epochs" if run.kind == "hyperopt" else "strategies"
-        print(f"freqtrade {run.kind}: {run.source}, {len(run.returns)} {what} that traded, "
-              f"{len(run.days)} days, daily account returns\n")
-        print(res)
-        for n in run.notes:
-            print(n)
-        pick = next((x for x in res.strategies if x.name == run.best), None)
-        if pick is not None and len(res.strategies) > 1:
-            print(f"Its Sharpe is {pick.sharpe:.2f}, p={pick.p_alone:.4f} alone and "
-                  f"p={pick.p_adjusted:.4f} after the {res.trials} trials.")
+        print(freqtrade_report(run, res))
     return 0
 
 

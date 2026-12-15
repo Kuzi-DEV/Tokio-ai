@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- MCP server: new `check_freqtrade` tool. An assistant can point it at `user_data/hyperopt_results` and get the winner tested against every epoch, counted in the session ledger like any other check. The CLI and the tool share one report.
+
 ## 0.7.4 — 2026-12-14
 
 - Freqtrade: the pick is now read from freqtrade's own `is_best` flag, and follows its rule when the flag is missing (lowest loss, only below its starting loss of 100). Before, TokIO named the lowest-loss epoch that traded even when freqtrade picked no epoch, or picked one that made no trades.

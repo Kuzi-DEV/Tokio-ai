@@ -673,7 +673,7 @@ claude mcp add tokio -- tokio-ai-mcp        # Claude Code; other MCP clients: co
 ```
 
 Your assistant does the research in its own code; TokIO checks the results. Tools:
-`get_prices`, `check_backtest`, `backtest_positions` (costs, next-day fills, tested
+`get_prices`, `check_backtest`, `check_freqtrade` (hyperopt and backtest results), `backtest_positions` (costs, next-day fills, tested
 **against holding the market** by default, lookahead check), `check_contracts`,
 `vol_surface`, `put_call`, `session_trials`, `reset_session`.
 
