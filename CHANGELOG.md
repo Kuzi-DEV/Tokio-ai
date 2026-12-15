@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.5 — 2026-12-15
 
 - MCP server: new `check_freqtrade` tool. An assistant can point it at `user_data/hyperopt_results` and get the winner tested against every epoch, counted in the session ledger like any other check. The CLI and the tool share one report.
 
