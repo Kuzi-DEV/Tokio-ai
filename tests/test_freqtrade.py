@@ -162,3 +162,33 @@ def test_malformed_hyperopt_lines_are_clear_errors(tmp_path, capsys):
 def test_cli_refuses_flags_that_dont_apply_to_freqtrade(capsys):
     assert cli_main([str(REAL), "--columns", "SampleStrategy"]) == 2
     assert "--columns don't apply to freqtrade" in capsys.readouterr().err
+
+
+def _fthypt_rows(path, rows):
+    with open(path, "w") as f:
+        for i, (loss, trades, is_best) in enumerate(rows, start=1):
+            f.write(json.dumps({"loss": loss, "current_epoch": i, "params_dict": {"k": i}, "is_best": is_best,
+                                "results_metrics": _block(trades)}) + "\n")
+
+
+def test_the_pick_follows_freqtrades_is_best_flag_and_its_starting_bar(tmp_path):
+    t = [_trade("2024-01-02", 10)]
+    p = tmp_path / "s.fthypt"
+    _fthypt_rows(p, [(5.0, t, True), (-2.0, t, False), (-1.0, t, True)])  # the flag wins over our own min
+    assert read_freqtrade(str(p)).best == "epoch 3"
+    _fthypt_rows(p, [(150.0, t, False), (120.0, t, False)])  # nothing beat freqtrade's starting loss of 100
+    run = read_freqtrade(str(p))
+    assert run.best is None and any("picked no epoch" in n for n in run.notes)
+    _fthypt_rows(p, [(3.0, t, False), (-4.0, [], True)])  # its pick made no trades
+    run = read_freqtrade(str(p))
+    assert run.best is None and any("epoch 2" in n and "made no trades" in n for n in run.notes)
+    assert list(run.params) == ["epoch 1"]
+
+
+def test_timestamps_with_an_offset_are_dated_in_utc(tmp_path):
+    p = tmp_path / "backtest-result-x.json"
+    tr = _trade("2024-01-02", 10)
+    tr["close_date"] = "2024-01-02T23:30:00-05:00"  # 04:30 UTC on Jan 3
+    p.write_text(json.dumps({"strategy": {"A": _block([tr])}}))
+    r = read_freqtrade(str(p)).returns["A"]
+    assert r[1] == 0 and r[2] == pytest.approx(0.01)
