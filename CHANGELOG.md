@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.4 — 2026-12-14
 
 - Freqtrade: the pick is now read from freqtrade's own `is_best` flag, and follows its rule when the flag is missing (lowest loss, only below its starting loss of 100). Before, TokIO named the lowest-loss epoch that traded even when freqtrade picked no epoch, or picked one that made no trades.
 - Freqtrade: a timestamp with a UTC offset is moved to UTC before its day is taken (it was dated by its local day).
