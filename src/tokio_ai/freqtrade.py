@@ -181,6 +181,9 @@ def _epochs(path: str, notes: list[str]):
             prev = cur
 
 
+_FT_START_LOSS = 100.0  # freqtrade's current_best_loss before the first epoch
+
+
 def _read_hyperopt(path: str) -> FreqtradeRun:
     # One pass that keeps only each epoch's profit per day, not its trades:
     # a long hyperopt file runs to hundreds of MB.
@@ -190,7 +193,8 @@ def _read_hyperopt(path: str) -> FreqtradeRun:
         bounds.extend(_bounds([m]))
         pnl, n, start = _pnl(m, f"{path}: epoch {e.get('current_epoch', i)}")
         any_trades = any_trades or n > 0
-        rows.append((i, e.get("current_epoch", i), pnl, n, start, e.get("params_dict"), e.get("loss")))
+        rows.append((i, e.get("current_epoch", i), pnl, n, start, e.get("params_dict"), e.get("loss"),
+                     e.get("is_best") is True))
     if not rows:
         raise ValueError(f"{path}: empty hyperopt file")
     if not any_trades:
@@ -198,11 +202,19 @@ def _read_hyperopt(path: str) -> FreqtradeRun:
                          "(freqtrade writes them in results_metrics; this file has none)")
     days = _calendar(bounds, path)
     returns, counts, idle, params, dead = {}, {}, [], {}, []
-    best, best_loss = None, None
-    for i, num, pnl, n, start, pd_, loss in rows:
+    # Freqtrade's pick is the epoch it flagged is_best last: the first to reach the lowest
+    # loss below its starting bar of 100 (an epoch under hyperopt_min_trades gets loss 100000).
+    # Older files without the flag fall back to that same rule.
+    flagged, by_loss, low = None, None, _FT_START_LOSS
+    for i, num, pnl, n, start, pd_, loss, is_best in rows:
         name = f"epoch {num}"
         if name in returns or name in idle:
             name = f"{name} ({i})"
+        if is_best:
+            flagged = name
+        if isinstance(loss, (int, float)) and not isinstance(loss, bool) and loss < low:
+            by_loss, low = name, loss
+        params[name] = pd_ if isinstance(pd_, dict) else {}
         if n == 0:
             idle.append(name)
             continue
@@ -210,16 +222,19 @@ def _read_hyperopt(path: str) -> FreqtradeRun:
         returns[name], counts[name] = r, n
         if died:
             dead.append(name)
-        params[name] = pd_ if isinstance(pd_, dict) else {}
-        if isinstance(loss, (int, float)) and not isinstance(loss, bool) and (best_loss is None or loss < best_loss):
-            best, best_loss = name, loss
     _idle_note(idle, notes, "epoch", "s", "")
     _dead_note(dead, notes)
     if not returns:
         raise ValueError(f"{path}: no epoch made a closed trade")
-    if best is not None:
-        shown = ", ".join(f"{k}={v}" for k, v in params[best].items())
-        notes.append(f"Freqtrade's pick (lowest loss) is {best}" + (f": {shown}." if shown else "."))
+    pick = flagged or by_loss
+    best = pick if pick in returns else None
+    if pick is None:
+        notes.append(f"Freqtrade picked no epoch: none got a loss below {_FT_START_LOSS:g}.")
+    else:
+        shown = ", ".join(f"{k}={v}" for k, v in params[pick].items())
+        notes.append(f"Freqtrade's pick (lowest loss) is {pick}" + (f": {shown}." if shown else ".")
+                     + ("" if best else " It made no trades, so it isn't among the variants tested."))
+    params = {k: v for k, v in params.items() if k in returns}
     return FreqtradeRun(returns, days, "hyperopt", os.path.basename(path), counts, idle, best, params, notes)
 
 
@@ -243,8 +258,15 @@ def _day(value: Any) -> date | None:
         return None
     if isinstance(value, (int, float)):  # milliseconds since the epoch
         return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, timezone.utc).date()
-    s = str(value).strip().replace("T", " ")
-    return datetime.fromisoformat(s[:19]).date() if len(s) >= 10 else None
+    s = str(value).strip().replace("T", " ").replace("Z", "+00:00")
+    if len(s) < 10:
+        return None
+    try:
+        t = datetime.fromisoformat(s)
+    except ValueError:
+        t = datetime.fromisoformat(s[:19])
+    # Freqtrade writes UTC; a timestamp with another offset is moved to UTC before its day is taken.
+    return (t.astimezone(timezone.utc) if t.tzinfo else t).date()
 
 
 def _bounds(blocks: Iterable[dict]) -> list[tuple[date | None, date | None]]:

@@ -27,8 +27,13 @@ print(run.best, run.params[run.best])   # the epoch freqtrade picked, and its pa
   every epoch becomes a variant. The winner's p-value is corrected for all of
   them, with their correlation taken into account (Romano-Wolf), and CSCV
   measures how often the in-sample winner falls to the bottom half out of
-  sample. An epoch that made no trades isn't counted: it earns exactly zero
-  and can't win by luck.
+  sample. An epoch that made no trades isn't counted: its return is zero
+  every day, so it can never look good by luck and adds nothing to the
+  correction. (With the default `hyperopt_min_trades` of 1, freqtrade gives
+  it a loss of 100000 and never picks it; with 0 it can be picked when every
+  other epoch lost, and TokIO says so.) Epochs that traded but fell under
+  `hyperopt_min_trades` are counted, which only makes the correction
+  stricter. Freqtrade's pick is read from the `is_best` flag it writes.
 - **Backtest** (`backtest-result-*.zip`, or the `.json` older versions wrote):
   every strategy in the run (`--strategy-list`) is a variant.
 - **A folder**: `.last_result.json` names the latest run.
@@ -73,8 +78,17 @@ and why. Freqtrade's summary Sharpe (`calculate_sharpe` in
     mean daily profit  /  standard deviation of per-trade profit  x  sqrt(365)
 
 The numerator is per day, the denominator per trade. That reproduces the
-reported Sharpe exactly, and it means the number depends on how often the
-strategy trades, not only on how good it is. Across the 54 epochs above, the
+reported Sharpe exactly. Written out, with N trades over D days
+(`(last - first).days`, at least 1) and per-trade mean and population
+standard deviation m and s, it is exactly (whenever s isn't zero and the
+run spans more than a day; freqtrade returns fixed values otherwise)
+
+    (N / D)  x  (m / s)  x  sqrt(365)
+
+trades per day times the per-trade Sharpe. Hold the quality of each trade
+fixed and double how often the strategy trades: freqtrade's number doubles,
+while a daily Sharpe rises by about sqrt(2) if the trades are roughly
+independent (less if they're correlated). Across the 54 epochs above, the
 ratio of freqtrade's Sharpe to the daily Sharpe:
 
 | trades per day | daily Sharpe | freqtrade's Sharpe | ratio |
@@ -86,17 +100,23 @@ ratio of freqtrade's Sharpe to the daily Sharpe:
 | 1.05 | -1.23 | -1.48 | 1.20 |
 | 1.29 | -1.66 | -2.12 | 1.27 |
 
-It tracks the square root of trades per day: a strategy trading a few times
-a week is shrunk toward zero, one trading several times a day is inflated.
-`SharpeHyperOptLoss` minimises minus this number, so when Sharpes are
-positive it leans toward parameter sets that trade more. `SharpeHyperOptLossDaily`
-resamples to daily profit first, so its units agree; prefer it, and judge
-the result here either way.
+Here it roughly tracks the square root of trades per day: a strategy
+trading a few times a week is shrunk toward zero, one trading several times
+a day is inflated. That square root is an approximation (it assumes trades
+that are roughly independent and alike); the frequency factor in the formula
+is exact. `SharpeHyperOptLoss` minimises minus this number, so among
+parameter sets whose trades are about as good, it favours the ones that
+trade more. `SharpeHyperOptLossDaily` sums `profit_ratio` per day before
+taking the mean and standard deviation, so both are per day; it also
+charges 0.05% per trade, which deliberately penalises trading more. Prefer
+it, and judge the result here either way.
 
 ## Notes
 
 - A variant that loses the whole account books -100% that day and is flat
-  after; it stays in the test. A hyperopt file still being written is read
+  after; it stays in the test. With leverage, freqtrade's own balance can go
+  below zero and keep trading; TokIO treats the account as gone, so its
+  final balance won't match freqtrade's in that case. A hyperopt file still being written is read
   up to its last complete epoch.
 - Trades are booked on the day they close, as freqtrade's own daily profit
   is. Open positions aren't marked to market, so a strategy that holds

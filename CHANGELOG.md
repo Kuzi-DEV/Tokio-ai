@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Freqtrade: the pick is now read from freqtrade's own `is_best` flag, and follows its rule when the flag is missing (lowest loss, only below its starting loss of 100). Before, TokIO named the lowest-loss epoch that traded even when freqtrade picked no epoch, or picked one that made no trades.
+- Freqtrade: a timestamp with a UTC offset is moved to UTC before its day is taken (it was dated by its local day).
+- docs/freqtrade.md: the Sharpe section states the exact formula (trades per day times the per-trade Sharpe); the square-root pattern is marked as an approximation; `SharpeHyperOptLossDaily`'s 0.05% per-trade charge is described.
+
 ## 0.7.3 — 2026-12-13
 
 - **Freqtrade results.** `tokio_ai.read_freqtrade` and `tokio-ai-backtest`
