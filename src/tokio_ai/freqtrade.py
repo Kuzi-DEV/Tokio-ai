@@ -56,6 +56,18 @@ class FreqtradeRun:
         return len(self.returns) + len(self.idle)
 
 
+def freqtrade_report(run: FreqtradeRun, res: Any) -> str:
+    """The text verdict for a freqtrade run: a header, check_backtest's result, the notes, and the pick's numbers."""
+    what = "hyperopt epochs" if run.kind == "hyperopt" else "strategies"
+    lines = [f"freqtrade {run.kind}: {run.source}, {len(run.returns)} {what} that traded, "
+             f"{len(run.days)} days, daily account returns", "", str(res), *run.notes]
+    pick = next((x for x in res.strategies if x.name == run.best), None)
+    if pick is not None and len(res.strategies) > 1:
+        lines.append(f"Its Sharpe is {pick.sharpe:.2f}, p={pick.p_alone:.4f} alone and "
+                     f"p={pick.p_adjusted:.4f} after the {res.trials} trials.")
+    return "\n".join(lines)
+
+
 def is_freqtrade_path(path: str) -> bool:
     """True for a freqtrade result file, or a folder with a `.last_result.json`."""
     if os.path.isdir(path):

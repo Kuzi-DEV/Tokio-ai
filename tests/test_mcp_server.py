@@ -90,3 +90,13 @@ def test_server_registers_every_tool():
     import asyncio
     names = {t.name for t in asyncio.run(m.build_server().list_tools())}
     assert names == {f.__name__ for f in m.TOOLS}
+
+
+def test_check_freqtrade_reads_results_and_joins_the_ledger(tmp_path):
+    from pathlib import Path
+    real = str(Path(__file__).parent / "data" / "freqtrade-backtest-result.zip")
+    m.check_backtest(_write(tmp_path, "a.csv", _noise(["v1", "v2", "v3"])))
+    out = m.check_freqtrade(real)
+    assert out.startswith("freqtrade backtest: freqtrade-backtest-result.zip, 2 strategies that traded")
+    assert "corrected for 5 trials" in out
+    assert m.LEDGER.total == 5
